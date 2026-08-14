@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SystemSync: Anatomy in Action</title>
+<style>
+  :root{
+    --bg-0:#050f1a;
+    --bg-1:#0a1f31;
+    --bg-2:#0e2a40;
+    --panel:#0d2436;
+    --panel-2:#123049;
+    --teal:#26e0c9;
+    --teal-dim:#158f80;
+    --cyan:#5ad1ff;
+    --amber:#ffb347;
+    --pink:#ff6ea8;
+    --bad:#ff5c6c;
+    --good:#3ee08a;
+    --text:#dff6f3;
+    --text-dim:#8fb3ae;
+    --border:rgba(38,224,201,0.25);
+    font-size:16px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(circle at 15% 10%, rgba(38,224,201,0.10), transparent 40%),
+      radial-gradient(circle at 85% 85%, rgba(90,209,255,0.08), transparent 45%),
+      linear-gradient(180deg, var(--bg-0), var(--bg-1) 40%, var(--bg-0));
+    background-attachment:fixed;
+    color:var(--text);
+    font-family:'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      linear-gradient(rgba(38,224,201,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(38,224,201,0.035) 1px, transparent 1px);
+    background-size:34px 34px;
+    mask-image:radial-gradient(circle at 50% 30%, black, transparent 75%);
+  }
+  #app{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:14px 16px 60px;}
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    gap:10px; padding:14px 18px; margin-bottom:16px;
+    background:linear-gradient(135deg, rgba(13,36,54,0.9), rgba(14,42,64,0.75));
+    border:1px solid var(--border); border-radius:18px;
+    box-shadow:0 0 30px rgba(38,224,201,0.08), inset 0 0 40px rgba(38,224,201,0.03);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand .logo{
+    width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 30% 30%, var(--teal), var(--teal-dim));
+    box-shadow:0 0 18px rgba(38,224,201,0.6);
+    font-size:22px;
+  }
+  .brand h1{font-size:1.15rem; margin:0; letter-spacing:0.5px;}
+  .brand small{display:block; color:var(--text-dim); font-size:0.7rem; letter-spacing:1px;}
+  .hud{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .pill{
+    display:flex; align-items:center; gap:6px;
+    background:var(--panel-2); border:1px solid var(--border); border-radius:999px;
+    padding:7px 14px; font-size:0.82rem; font-weight:600; white-space:nowrap;
+    cursor:default;
+  }
+  .pill.clickable{cursor:pointer;}
+  .pill.clickable:hover{border-color:var(--teal);}
+  nav.tabs{display:flex; gap:6px;}
+  .tab-btn{
+    background:transparent; border:1px solid var(--border); color:var(--text-dim);
+    padding:8px 16px; border-radius:999px; font-weight:700; font-size:0.85rem; cursor:pointer;
+    transition:all .15s ease;
+  }
+  .tab-btn.active{background:linear-gradient(135deg, var(--teal), var(--cyan)); color:#03211d; border-color:transparent;}
+  .tab-btn:hover:not(.active){border-color:var(--teal); color:var(--teal);}
+  #newGameBtn{
+    background:transparent;border:1px solid rgba(255,92,108,0.4); color:var(--bad);
+    padding:8px 14px;border-radius:999px;font-size:0.78rem;font-weight:700;cursor:pointer;
+  }
+  #newGameBtn:hover{background:rgba(255,92,108,0.12);}
+
+  /* ---------- Screens ---------- */
+  .screen{display:none;}
+  .screen.active{display:block; animation:fadeIn .25s ease;}
+  @keyframes fadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+  h2.section-title{font-size:1.4rem; margin:6px 0 4px; letter-spacing:0.3px;}
+  p.section-sub{color:var(--text-dim); margin:0 0 18px; font-size:0.92rem;}
+
+  /* ---------- Chapter select ---------- */
+  .chapter-grid{
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(210px,1fr)); gap:16px;
+  }
+  .chapter-card{
+    position:relative; background:linear-gradient(160deg, var(--panel), var(--panel-2));
+    border:1px solid var(--border); border-radius:18px; padding:20px 18px 18px;
+    cursor:pointer; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    overflow:hidden; min-height:180px; display:flex; flex-direction:column;
+  }
+  .chapter-card::after{
+    content:""; position:absolute; inset:0; opacity:0; transition:opacity .2s;
+    background:radial-gradient(circle at 70% 0%, var(--ch-color, var(--teal)) , transparent 60%);
+  }
+  .chapter-card:hover:not(.locked){transform:translateY(-4px); border-color:var(--ch-color, var(--teal)); box-shadow:0 10px 26px rgba(0,0,0,0.35);}
+  .chapter-card:hover:not(.locked)::after{opacity:0.16;}
+  .chapter-card .emoji{font-size:2.1rem; margin-bottom:6px;}
+  .chapter-card h3{margin:0 0 6px; font-size:1.05rem;}
+  .chapter-card p{margin:0; color:var(--text-dim); font-size:0.82rem; line-height:1.4; flex-grow:1;}
+  .chapter-card .num{
+    position:absolute; top:14px; right:16px; font-size:0.72rem; color:var(--text-dim);
+    border:1px solid var(--border); border-radius:999px; padding:2px 9px;
+  }
+  .chapter-card.locked{cursor:not-allowed; filter:grayscale(0.6); opacity:0.55;}
+  .chapter-card .lock-badge{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:1.8rem; background:rgba(5,15,26,0.35); border-radius:18px;
+  }
+  .chapter-card .status{margin-top:10px; font-size:0.72rem; font-weight:700; letter-spacing:0.4px;}
+  .status.done{color:var(--good);}
+  .status.todo{color:var(--amber);}
+
+  /* ---------- Mode select ---------- */
+  .back-btn{
+    background:none;border:1px solid var(--border); color:var(--text-dim); border-radius:10px;
+    padding:7px 14px; cursor:pointer; font-size:0.82rem; margin-bottom:14px;
+  }
+  .back-btn:hover{color:var(--teal); border-color:var(--teal);}
+  .chapter-banner{
+    display:flex; align-items:center; gap:14px; padding:16px 18px; border-radius:16px;
+    background:linear-gradient(120deg, var(--panel), var(--panel-2)); border:1px solid var(--border);
+    margin-bottom:20px;
+  }
+  .chapter-banner .emoji{font-size:2.4rem;}
+  .chapter-banner h2{margin:0 0 3px; font-size:1.25rem;}
+  .chapter-banner p{margin:0; color:var(--text-dim); font-size:0.85rem;}
+  .mode-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(230px,1fr)); gap:16px;}
+  .mode-card{
+    background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:18px;
+    cursor:pointer; transition:.15s; text-align:left;
+  }
+  .mode-card:hover{border-color:var(--cyan); transform:translateY(-3px); box-shadow:0 8px 20px rgba(0,0,0,0.3);}
+  .mode-card .emoji{font-size:1.6rem;}
+  .mode-card h4{margin:8px 0 4px; font-size:1rem;}
+  .mode-card p{margin:0; color:var(--text-dim); font-size:0.8rem; line-height:1.4;}
+
+  /* ---------- Game area shared ---------- */
+  .game-header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px;}
+  .score-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .btn{
+    background:linear-gradient(135deg, var(--teal), var(--cyan)); color:#03211d; border:none;
+    padding:10px 20px; border-radius:12px; font-weight:800; font-size:0.9rem; cursor:pointer;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:hover{transform:translateY(-2px); box-shadow:0 6px 16px rgba(38,224,201,0.35);}
+  .btn:disabled{opacity:0.4; cursor:not-allowed; transform:none; box-shadow:none;}
+  .btn.secondary{background:var(--panel-2); color:var(--text); border:1px solid var(--border);}
+  .btn.danger{background:linear-gradient(135deg, #ff5c6c, #ff8f6e); color:#2a0808;}
+
+  /* Match mode cards */
+  .card-grid{
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:14px;
+    perspective:1000px;
+  }
+  .flip-card{
+    height:110px; cursor:pointer; position:relative;
+  }
+  .flip-card .inner{
+    position:relative; width:100%; height:100%; text-align:center;
+    transition:transform .45s cubic-bezier(.4,.2,.2,1); transform-style:preserve-3d;
+  }
+  .flip-card.flipped .inner{transform:rotateY(180deg);}
+  .flip-card.matched .inner{transform:rotateY(180deg);}
+  .face{
+    position:absolute; inset:0; border-radius:14px; display:flex; align-items:center; justify-content:center;
+    backface-visibility:hidden; padding:8px; font-size:0.86rem; font-weight:700; line-height:1.25;
+  }
+  .face.back{
+    background:linear-gradient(155deg, var(--panel-2), var(--panel));
+    border:1px solid var(--border); color:var(--teal); font-size:1.6rem;
+  }
+  .face.front{
+    background:linear-gradient(155deg, #123a4c, #0d2839);
+    border:1px solid var(--cyan); color:var(--text); transform:rotateY(180deg);
+  }
+  .flip-card.matched .face.front{
+    background:linear-gradient(155deg, #0f3d34, #0a2e28); border-color:var(--good); color:var(--good);
+    box-shadow:0 0 18px rgba(62,224,138,0.4);
+  }
+  .flip-card.wrong .face.front{
+    background:linear-gradient(155deg, #3d1418, #2a0d10); border-color:var(--bad); color:var(--bad);
+    animation:shake .4s ease;
+  }
+  @keyframes shake{0%,100%{transform:rotateY(180deg) translateX(0);} 25%{transform:rotateY(180deg) translateX(-6px);} 75%{transform:rotateY(180deg) translateX(6px);}}
+  #svgOverlay{position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:900;}
+  .connection-line{stroke:var(--teal); stroke-width:2.5; stroke-linecap:round; filter:drop-shadow(0 0 6px var(--teal)); opacity:0; animation:lineIn .8s ease forwards;}
+  @keyframes lineIn{from{opacity:0;} to{opacity:0.85;}}
+  .feedback-box{
+    margin-top:16px; padding:12px 16px; border-radius:12px; font-size:0.85rem; border:1px solid var(--border);
+    background:var(--panel); min-height:20px;
+  }
+  .feedback-box.good{border-color:var(--good); color:var(--good);}
+  .feedback-box.bad{border-color:var(--bad); color:var(--bad);}
+
+  /* Build mode */
+  .slots-row{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; min-height:70px;}
+  .slot{
+    flex:1 1 120px; min-height:64px; border:2px dashed var(--border); border-radius:12px;
+    display:flex; align-items:center; justify-content:center; text-align:center; padding:8px;
+    font-size:0.85rem; font-weight:700; color:var(--text-dim); position:relative;
+  }
+  .slot.filled{border-style:solid; border-color:var(--cyan); color:var(--text); background:var(--panel-2); cursor:pointer;}
+  .slot .arrow{position:absolute; right:-16px; top:50%; transform:translateY(-50%); color:var(--teal); font-size:1.1rem;}
+  .slot:last-child .arrow{display:none;}
+  .pool-row{display:flex; gap:10px; flex-wrap:wrap;}
+  .pool-card{
+    background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:12px 16px;
+    font-size:0.85rem; font-weight:700; cursor:pointer; transition:.12s;
+  }
+  .pool-card:hover{border-color:var(--teal); transform:translateY(-2px);}
+  .pool-card.used{display:none;}
+
+  /* Case detective */
+  .case-text{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px 18px;
+    font-size:0.95rem; line-height:1.5; margin-bottom:18px; color:var(--text);
+  }
+  .case-field{margin-bottom:18px;}
+  .case-field h4{margin:0 0 8px; font-size:0.82rem; color:var(--cyan); text-transform:uppercase; letter-spacing:0.6px;}
+  .opt-row{display:flex; flex-wrap:wrap; gap:8px;}
+  .opt-btn{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text); border-radius:10px;
+    padding:9px 14px; font-size:0.8rem; cursor:pointer; text-align:left; max-width:280px;
+  }
+  .opt-btn:hover{border-color:var(--cyan);}
+  .opt-btn.selected{border-color:var(--cyan); background:#123a4c;}
+  .opt-btn.correct{border-color:var(--good); background:#0f3d34; color:var(--good);}
+  .opt-btn.incorrect{border-color:var(--bad); background:#3d1418; color:var(--bad);}
+
+  /* Rapid match */
+  .rapid-top{display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:18px;}
+  .rapid-stat{text-align:center; min-width:70px;}
+  .rapid-stat .num{font-size:1.3rem; font-weight:800; color:var(--teal);}
+  .rapid-stat .lbl{font-size:0.68rem; color:var(--text-dim); letter-spacing:0.4px; text-transform:uppercase;}
+  .rapid-card-pair{
+    display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap;
+    margin:26px 0; min-height:120px;
+  }
+  .rapid-node{
+    background:linear-gradient(155deg, #123a4c, #0d2839); border:1px solid var(--cyan); border-radius:14px;
+    padding:20px 22px; font-weight:800; font-size:1rem; text-align:center; min-width:140px;
+  }
+  .rapid-link{font-size:1.6rem; color:var(--teal);}
+  .rapid-btns{display:flex; gap:14px; justify-content:center;}
+  .rapid-btns .btn{min-width:150px; font-size:1rem; padding:14px 20px;}
+
+  /* Completion overlay */
+  .completion{
+    text-align:center; padding:40px 20px; background:linear-gradient(160deg, var(--panel), var(--panel-2));
+    border:1px solid var(--teal); border-radius:20px; box-shadow:0 0 40px rgba(38,224,201,0.2);
+  }
+  .completion .big-emoji{font-size:3rem; margin-bottom:10px;}
+  .completion h2{margin:0 0 6px;}
+  .completion .stats{display:flex; justify-content:center; gap:26px; margin:20px 0; flex-wrap:wrap;}
+  .completion .stat{text-align:center;}
+  .completion .stat .v{font-size:1.5rem; font-weight:800; color:var(--amber);}
+  .completion .stat .l{font-size:0.7rem; color:var(--text-dim); text-transform:uppercase;}
+  .completion .actions{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;}
+
+  /* Atlas */
+  .atlas-nav{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;}
+  .atlas-btn{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim); border-radius:999px;
+    padding:8px 15px; font-size:0.8rem; font-weight:700; cursor:pointer;
+  }
+  .atlas-btn.active{background:linear-gradient(135deg, var(--teal), var(--cyan)); color:#03211d; border-color:transparent;}
+  .atlas-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:14px;}
+  .atlas-card{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px;
+  }
+  .atlas-card h4{margin:0 0 8px; font-size:1rem; color:var(--cyan);}
+  .atlas-card .row{margin-bottom:7px; font-size:0.8rem; line-height:1.4;}
+  .atlas-card .row b{color:var(--teal); display:block; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:1px;}
+
+  /* Badges modal */
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(2,8,14,0.72); z-index:1000; display:none;
+    align-items:center; justify-content:center; padding:20px;
+  }
+  .modal-backdrop.show{display:flex;}
+  .modal-box{
+    background:var(--panel); border:1px solid var(--teal); border-radius:18px; padding:24px; max-width:420px; width:100%;
+    max-height:80vh; overflow:auto;
+  }
+  .modal-box h3{margin-top:0;}
+  .badge-item{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:0.85rem;}
+  .badge-item:last-child{border-bottom:none;}
+  .close-modal{float:right; background:none; border:none; color:var(--text-dim); font-size:1.3rem; cursor:pointer;}
+
+  footer{text-align:center; color:var(--text-dim); font-size:0.72rem; margin-top:30px; opacity:0.6;}
+
+  @media (max-width:640px){
+    .brand h1{font-size:1rem;}
+    .pill{padding:6px 10px; font-size:0.74rem;}
+    .rapid-btns{flex-direction:column; align-items:center;}
+    .rapid-btns .btn{width:100%; max-width:260px;}
+  }
+</style>
+</head>
+<body>
+<svg id="svgOverlay"></svg>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="logo">🧬</div>
+      <div>
+        <h1>SystemSync</h1>
+        <small>ANATOMY IN ACTION</small>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" id="playTabBtn" onclick="switchTab('play')">🎮 Play</button>
+      <button class="tab-btn" id="atlasTabBtn" onclick="switchTab('atlas')">📖 Body Atlas</button>
+    </nav>
+    <div class="hud">
+      <div class="pill">✨ XP <span id="xpVal">0</span></div>
+      <div class="pill">⭐ <span id="starVal">0</span></div>
+      <div class="pill clickable" onclick="openBadges()">🏅 <span id="badgeVal">0</span></div>
+      <button id="newGameBtn" onclick="confirmReset()">↺ New Game</button>
+    </div>
+  </header>
+
+  <!-- PLAY TAB -->
+  <div id="playTab">
+    <div id="chapterSelect" class="screen active">
+      <h2 class="section-title">Choose a Chapter</h2>
+      <p class="section-sub">Every organism is a network of connected systems. Explore each chapter to see how structures, functions, and effects link together.</p>
+      <div class="chapter-grid" id="chapterGrid"></div>
+    </div>
+
+    <div id="modeSelect" class="screen">
+      <button class="back-btn" onclick="goTo('chapterSelect')">← Back to Chapters</button>
+      <div class="chapter-banner" id="chapterBanner"></div>
+      <h2 class="section-title" style="font-size:1.1rem;">Choose a Mode</h2>
+      <div class="mode-grid">
+        <button class="mode-card" onclick="startMatchMode()">
+          <div class="emoji">🧩</div>
+          <h4>System Match</h4>
+          <p>Flip cards and connect related structures, functions, and materials.</p>
+        </button>
+        <button class="mode-card" onclick="startBuildMode()">
+          <div class="emoji">🔗</div>
+          <h4>Build the System</h4>
+          <p>Arrange shuffled cards into the correct biological sequence.</p>
+        </button>
+        <button class="mode-card" onclick="startCaseMode()">
+          <div class="emoji">🩺</div>
+          <h4>Case Detective</h4>
+          <p>Investigate a real-world scenario and identify the system chain.</p>
+        </button>
+        <button class="mode-card" onclick="startRapidMode()">
+          <div class="emoji">⚡</div>
+          <h4>Rapid Match</h4>
+          <p>60-second timed challenge — decide fast if two concepts connect.</p>
+        </button>
+      </div>
+    </div>
+
+    <div id="gameArea" class="screen"></div>
+  </div>
+
+  <!-- ATLAS TAB -->
+  <div id="atlasTab" class="screen">
+    <h2 class="section-title">Body Atlas</h2>
+    <p class="section-sub">Browse structures across every system covered in SystemSync, including what happens when each one is disrupted.</p>
+    <div class="atlas-nav" id="atlasNav"></div>
+    <div class="atlas-grid" id="atlasGrid"></div>
+  </div>
+
+  <footer>SystemSync: Anatomy in Action — an educational prototype. Not a substitute for medical advice or diagnosis.</footer>
+</div>
+
+<div class="modal-backdrop" id="badgeModal">
+  <div class="modal-box">
+    <button class="close-modal" onclick="closeBadges()">✕</button>
+    <h3>🏅 Chapter Badges</h3>
+    <div id="badgeList"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DATA
+========================================================= */
+const DATA = [
+  {
+    id:0, key:"plant", emoji:"🌱", color:"#3ee08a",
+    title:"Plant Transport — The Living Pipeline",
+    competency:"Explain how various plant organs interact to facilitate material transport.",
+    cards:["Roots","Root hairs","Stem","Xylem","Phloem","Leaves","Stomata","Water","Minerals","Sugars/glucose"],
+    pairs:[
+      ["Roots","Water","Roots absorb water from the soil through root hairs."],
+      ["Root hairs","Minerals","Root hairs increase surface area to absorb dissolved minerals from soil."],
+      ["Xylem","Stem","Xylem tissue runs through the stem, carrying water and minerals upward."],
+      ["Phloem","Sugars/glucose","Phloem transports sugars made by leaves to the rest of the plant."],
+      ["Leaves","Stomata","Stomata on leaves open and close to regulate gas exchange and water loss."]
+    ],
+    chain:["Roots","Xylem","Stem","Leaves"],
+    caseData:{
+      text:"A gardener notices a plant wilting badly even though the soil is well watered. Closer inspection shows the plant's internal water-transport tissue has been damaged by an insect infestation.",
+      structure:"Xylem",
+      system:"Plant transport system",
+      connected:"Leaves (which rely on water delivery for photosynthesis)",
+      consequence:"Water and minerals can no longer move efficiently to the leaves, so photosynthesis slows and the plant wilts."
+    }
+  },
+  {
+    id:1, key:"acl", emoji:"🦵", color:"#5ad1ff",
+    title:"Torn ACL — Broken Connection",
+    competency:"Describe how a damaged part affects an organism, using the torn ACL case.",
+    cards:["ACL","Femur","Tibia","Knee joint","Muscles","Ligaments","Brain/nervous system","Movement","Knee stability","Torn ACL"],
+    pairs:[
+      ["Femur","Tibia","The femur and tibia are the long bones that meet to form the knee joint."],
+      ["ACL","Ligaments","The ACL is one of the key ligaments that stabilizes the knee joint."],
+      ["Knee joint","Knee stability","A healthy knee joint provides the stability needed for controlled movement."],
+      ["Muscles","Movement","Muscles contract and relax around the knee to produce movement."],
+      ["Brain/nervous system","Torn ACL","After a torn ACL, the nervous system detects instability and helps coordinate compensation."]
+    ],
+    chain:["Torn ACL","Knee stability","Movement","Muscles"],
+    caseData:{
+      text:"During a basketball game, an athlete plants their foot to change direction and immediately loses the ability to pivot smoothly, feeling their knee give way.",
+      structure:"ACL",
+      system:"Skeletal & Muscular system",
+      connected:"Nervous system (which coordinates balance and movement)",
+      consequence:"Knee stability decreases, movement patterns change, and surrounding muscles must compensate, making coordinated movement difficult."
+    }
+  },
+  {
+    id:2, key:"asthma", emoji:"🫁", color:"#ffb347",
+    title:"Asthma Attack — The Oxygen Route",
+    competency:"Explain how a disrupted respiratory system affects the circulatory system.",
+    cards:["Asthma attack","Bronchi/airways","Inflammation","Narrowed airways","Lungs","Alveoli","Oxygen","Blood","Heart","Body cells"],
+    pairs:[
+      ["Bronchi/airways","Inflammation","During an asthma attack, inflammation affects the bronchi and airways."],
+      ["Inflammation","Narrowed airways","Inflammation causes the airway walls to swell and narrow."],
+      ["Alveoli","Oxygen","Alveoli are tiny air sacs where oxygen passes from the lungs into the blood."],
+      ["Blood","Heart","The heart pumps oxygen-carrying blood to the rest of the body."],
+      ["Lungs","Body cells","Lungs take in oxygen that is ultimately delivered to body cells for energy."]
+    ],
+    chain:["Asthma attack","Narrowed airways","Oxygen","Blood"],
+    caseData:{
+      text:"A student has an asthma attack during PE class, wheezing and struggling to catch their breath, then starts to feel light-headed.",
+      structure:"Bronchi/airways",
+      system:"Respiratory system",
+      connected:"Circulatory system (which delivers oxygen to the body)",
+      consequence:"Narrowed, inflamed airways reduce airflow, so less oxygen reaches the blood, and the circulatory system delivers less oxygen to body cells."
+    }
+  },
+  {
+    id:3, key:"temp", emoji:"🌡️", color:"#ff6ea8",
+    title:"Temperature Regulation — The Thermostat",
+    competency:"Explain how the nervous and endocrine systems regulate body temperature.",
+    cards:["Temperature stimulus","Skin receptors","Hypothalamus","Nervous system","Endocrine system","Hormones","Sweat glands","Blood vessels","Skeletal muscles","Body temperature"],
+    pairs:[
+      ["Temperature stimulus","Skin receptors","Skin receptors detect changes in the surrounding or body temperature."],
+      ["Skin receptors","Hypothalamus","Nerve signals from skin receptors travel to the hypothalamus in the brain."],
+      ["Hypothalamus","Hormones","The hypothalamus can trigger the endocrine system to release regulating hormones."],
+      ["Sweat glands","Body temperature","Sweat glands release sweat, which evaporates and cools the body."],
+      ["Blood vessels","Skeletal muscles","In the cold, blood vessels constrict and muscles may shiver to conserve and generate heat."]
+    ],
+    chain:["Temperature stimulus","Skin receptors","Hypothalamus","Sweat glands"],
+    caseData:{
+      text:"After exercising outside on a hot afternoon, a student's skin turns warm and flushed and they begin sweating heavily.",
+      structure:"Skin receptors",
+      system:"Nervous system",
+      connected:"Endocrine system (which works with the nervous system to regulate the body)",
+      consequence:"The hypothalamus triggers sweat glands and dilates blood vessels to release heat, moving body temperature back toward normal."
+    }
+  },
+  {
+    id:4, key:"vaccine", emoji:"💉", color:"#c98bff",
+    title:"Vaccine Defense — Immune Memory",
+    competency:"Explain how vaccines relate to the immune and lymphatic systems.",
+    cards:["Vaccine","Antigen","Immune system","Lymphatic system","Lymph nodes","White blood cells","B cells","Antibodies","Memory cells","Future infection"],
+    pairs:[
+      ["Vaccine","Antigen","A vaccine introduces a harmless antigen that resembles part of a pathogen."],
+      ["Lymph nodes","White blood cells","Lymph nodes are where white blood cells gather to detect and respond to antigens."],
+      ["B cells","Antibodies","B cells produce antibodies that specifically target the antigen."],
+      ["Memory cells","Future infection","Memory cells remain in the body, allowing a faster response during future infection."],
+      ["Immune system","Lymphatic system","The immune and lymphatic systems work together to filter fluids and fight pathogens."]
+    ],
+    chain:["Vaccine","Antigen","Immune system","Memory cells"],
+    caseData:{
+      text:"A child receives a routine vaccination. Months later, they are exposed to the real pathogen but only experience mild symptoms or none at all.",
+      structure:"Antigen (from the vaccine)",
+      system:"Immune system",
+      connected:"Lymphatic system (which circulates immune cells and filters pathogens)",
+      consequence:"Memory cells formed after vaccination recognize the pathogen quickly, triggering a fast, strong response that lowers the risk of serious illness."
+    }
+  }
+];
+
+const ATLAS = [
+  {system:"Plant", structure:"Roots", func:"Anchor the plant and absorb water and minerals from soil.", connected:"Root hairs, Xylem", disruption:"Without healthy roots, the plant cannot take up enough water or minerals and may wilt."},
+  {system:"Plant", structure:"Root hairs", func:"Increase surface area of roots for absorbing water and minerals.", connected:"Roots, Minerals", disruption:"Loss of root hairs reduces absorption efficiency, slowing water and mineral uptake."},
+  {system:"Plant", structure:"Xylem", func:"Transports water and minerals upward from roots to leaves.", connected:"Roots, Stem, Leaves", disruption:"Blocked or damaged xylem prevents water from reaching leaves, causing wilting."},
+  {system:"Plant", structure:"Phloem", func:"Transports sugars produced in leaves to other parts of the plant.", connected:"Leaves, Stem", disruption:"Damaged phloem starves roots and growing tissue of energy, slowing growth."},
+  {system:"Plant", structure:"Stem", func:"Supports the plant and houses xylem and phloem for transport.", connected:"Xylem, Phloem", disruption:"A damaged stem disrupts both upward water flow and downward sugar flow."},
+  {system:"Plant", structure:"Leaves", func:"Produce sugars through photosynthesis using sunlight, water, and carbon dioxide.", connected:"Stomata, Phloem", disruption:"Damaged leaves reduce sugar production, limiting energy for the whole plant."},
+  {system:"Plant", structure:"Stomata", func:"Small pores that regulate gas exchange and water loss.", connected:"Leaves", disruption:"Stomata stuck open cause excess water loss; stuck closed, they limit gas exchange for photosynthesis."},
+
+  {system:"Skeletal", structure:"Femur", func:"The thigh bone that connects to the knee joint.", connected:"Tibia, Knee joint", disruption:"Femur damage affects knee alignment and stability."},
+  {system:"Skeletal", structure:"Tibia", func:"The shin bone that forms the lower part of the knee joint.", connected:"Femur, Knee joint", disruption:"Tibia damage affects the knee's ability to bear weight."},
+  {system:"Skeletal", structure:"Knee joint", func:"Connects the femur and tibia, allowing bending and stability.", connected:"Ligaments, Muscles", disruption:"Instability in the knee joint alters movement and increases injury risk."},
+  {system:"Skeletal", structure:"ACL", func:"A ligament that stabilizes the knee by limiting forward and rotational movement.", connected:"Knee joint, Ligaments", disruption:"A torn ACL reduces knee stability and can alter how a person walks or runs."},
+  {system:"Skeletal", structure:"Ligaments", func:"Connective tissue that holds bones together at joints.", connected:"Knee joint", disruption:"Torn ligaments reduce joint stability and control."},
+
+  {system:"Muscular", structure:"Muscles", func:"Contract and relax to produce movement around joints.", connected:"Knee joint, Movement", disruption:"Weakness or overcompensation in muscles can lead to further strain."},
+  {system:"Muscular", structure:"Skeletal muscles", func:"Generate heat through activity, including shivering.", connected:"Blood vessels", disruption:"Reduced muscle activity limits the body's ability to generate heat when cold."},
+
+  {system:"Respiratory", structure:"Bronchi/airways", func:"Tubes that carry air into the lungs.", connected:"Lungs, Alveoli", disruption:"Inflammation and narrowing reduce airflow, making breathing difficult."},
+  {system:"Respiratory", structure:"Lungs", func:"Organs where oxygen and carbon dioxide are exchanged.", connected:"Alveoli, Blood", disruption:"Reduced lung function lowers the amount of oxygen available to the blood."},
+  {system:"Respiratory", structure:"Alveoli", func:"Tiny air sacs where oxygen enters the blood and carbon dioxide leaves.", connected:"Blood, Heart", disruption:"Damaged alveoli reduce the surface area available for oxygen exchange."},
+
+  {system:"Circulatory", structure:"Blood", func:"Carries oxygen, nutrients, and waste throughout the body.", connected:"Heart, Alveoli", disruption:"Low oxygen in the blood reduces energy available to body cells."},
+  {system:"Circulatory", structure:"Heart", func:"Pumps blood throughout the body.", connected:"Blood, Body cells", disruption:"A struggling heart delivers oxygen and nutrients less efficiently."},
+  {system:"Circulatory", structure:"Blood vessels", func:"Carry blood and can constrict or dilate to control heat loss.", connected:"Skin, Skeletal muscles", disruption:"Poor blood vessel response impairs temperature regulation."},
+
+  {system:"Nervous", structure:"Brain/nervous system", func:"Coordinates movement, sensation, and body responses.", connected:"Muscles, Hypothalamus", disruption:"Impaired nervous signaling affects coordination and balance."},
+  {system:"Nervous", structure:"Skin receptors", func:"Detect changes in temperature and touch.", connected:"Hypothalamus", disruption:"Without receptor input, the body cannot detect temperature changes to respond."},
+  {system:"Nervous", structure:"Hypothalamus", func:"Brain region that regulates body temperature and hormone release.", connected:"Endocrine system, Sweat glands", disruption:"A disrupted hypothalamus impairs the body's ability to regulate temperature."},
+
+  {system:"Endocrine", structure:"Endocrine system", func:"Releases hormones that regulate body processes.", connected:"Hypothalamus, Hormones", disruption:"Hormonal imbalances can disrupt temperature regulation and other functions."},
+  {system:"Endocrine", structure:"Hormones", func:"Chemical messengers that trigger responses in target organs.", connected:"Sweat glands, Blood vessels", disruption:"Without proper hormone signaling, the body cannot coordinate responses like sweating."},
+  {system:"Endocrine", structure:"Sweat glands", func:"Release sweat to cool the body through evaporation.", connected:"Hypothalamus", disruption:"Reduced sweating impairs the body's ability to cool down when overheated."},
+
+  {system:"Immune", structure:"Immune system", func:"Detects and responds to pathogens and foreign substances.", connected:"Lymphatic system, White blood cells", disruption:"A weakened immune system responds more slowly to infections."},
+  {system:"Immune", structure:"White blood cells", func:"Detect and attack pathogens and antigens.", connected:"Lymph nodes, Antibodies", disruption:"Fewer white blood cells mean slower detection of infections."},
+  {system:"Immune", structure:"B cells", func:"Produce antibodies that target specific antigens.", connected:"Antibodies", disruption:"Without B cells, the body cannot produce targeted antibodies against pathogens."},
+  {system:"Immune", structure:"Antibodies", func:"Proteins that bind to and neutralize specific antigens.", connected:"B cells", disruption:"Low antibody levels reduce protection against a specific pathogen."},
+  {system:"Immune", structure:"Memory cells", func:"Remember past antigens for a faster future immune response.", connected:"Future infection", disruption:"Without memory cells, each infection would require starting the immune response from scratch."},
+  {system:"Immune", structure:"Vaccine", func:"Introduces a harmless antigen to train the immune system.", connected:"Antigen, Memory cells", disruption:"Vaccines do not guarantee complete prevention, but they lower the risk of severe illness by training immune memory."},
+  {system:"Immune", structure:"Antigen", func:"A molecule that triggers an immune response.", connected:"White blood cells", disruption:"Recognizing antigens quickly allows for a faster immune response."},
+
+  {system:"Lymphatic", structure:"Lymphatic system", func:"Filters fluids and transports immune cells.", connected:"Lymph nodes, Immune system", disruption:"A disrupted lymphatic system slows immune cell circulation and pathogen filtering."},
+  {system:"Lymphatic", structure:"Lymph nodes", func:"Small structures where immune cells detect pathogens.", connected:"White blood cells", disruption:"Swollen lymph nodes often indicate the immune system is actively fighting infection."}
+];
+const ATLAS_SYSTEMS = ["Plant","Skeletal","Muscular","Respiratory","Circulatory","Nervous","Endocrine","Immune","Lymphatic"];
+
+/* =========================================================
+   STATE
+========================================================= */
+let state = {
+  xp:0, stars:0, badges:[],
+  unlocked:[true,false,false,false,false],
+  bestRapid:0,
+  currentChapter:0
+};
+let matchState = null;
+let buildState = null;
+let caseState = null;
+let rapidState = null;
+
+function saveProgress(){
+  try{
+    localStorage.setItem("systemSyncProgress", JSON.stringify({
+      xp:state.xp, stars:state.stars, badges:state.badges,
+      unlocked:state.unlocked, bestRapid:state.bestRapid
+    }));
+  }catch(e){}
+}
+function loadProgress(){
+  try{
+    const raw = localStorage.getItem("systemSyncProgress");
+    if(raw){
+      const p = JSON.parse(raw);
+      state.xp = p.xp||0; state.stars = p.stars||0; state.badges = p.badges||[];
+      state.unlocked = p.unlocked||[true,false,false,false,false];
+      state.bestRapid = p.bestRapid||0;
+    }
+  }catch(e){}
+}
+
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function clamp(n,min,max){ return Math.max(min, Math.min(max,n)); }
+
+function updateHUD(){
+  document.getElementById("xpVal").textContent = state.xp;
+  document.getElementById("starVal").textContent = state.stars;
+  document.getElementById("badgeVal").textContent = state.badges.length;
+}
+
+/* =========================================================
+   TAB / SCREEN NAV
+========================================================= */
+function switchTab(tab){
+  document.getElementById("playTab").style.display = tab==="play" ? "block":"none";
+  document.getElementById("atlasTab").classList.toggle("active", tab==="atlas");
+  document.getElementById("playTabBtn").classList.toggle("active", tab==="play");
+  document.getElementById("atlasTabBtn").classList.toggle("active", tab==="atlas");
+  if(tab==="atlas") renderAtlas();
+  clearLines();
+}
+function goTo(screenId){
+  document.querySelectorAll("#playTab .screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(screenId).classList.add("active");
+  clearLines();
+}
+
+/* =========================================================
+   CHAPTER SELECT
+========================================================= */
+function renderChapterSelect(){
+  const grid = document.getElementById("chapterGrid");
+  grid.innerHTML = "";
+  DATA.forEach((ch,i)=>{
+    const locked = !state.unlocked[i];
+    const done = state.badges.includes(ch.title);
+    const div = document.createElement("div");
+    div.className = "chapter-card" + (locked ? " locked":"");
+    div.style.setProperty("--ch-color", ch.color);
+    div.innerHTML = `
+      <div class="num">Ch. ${i+1}</div>
+      <div class="emoji">${ch.emoji}</div>
+      <h3>${ch.title.split(" — ")[0]}</h3>
+      <p>${ch.competency}</p>
+      <div class="status ${done?"done":"todo"}">${done?"✔ Completed":"○ Not completed"}</div>
+      ${locked ? '<div class="lock-badge">🔒</div>' : ""}
+    `;
+    if(!locked){
+      div.onclick = ()=>{ state.currentChapter = i; renderModeSelect(); goTo("modeSelect"); };
+    }
+    grid.appendChild(div);
+  });
+}
+
+function renderModeSelect(){
+  const ch = DATA[state.currentChapter];
+  document.getElementById("chapterBanner").innerHTML = `
+    <div class="emoji">${ch.emoji}</div>
+    <div>
+      <h2>${ch.title}</h2>
+      <p>${ch.competency}</p>
+    </div>
+  `;
+}
+
+/* =========================================================
+   CONNECTION LINES (SVG)
+========================================================= */
+function clearLines(){
+  const svg = document.getElementById("svgOverlay");
+  if(svg) svg.innerHTML = "";
+}
+function connectElements(elA, elB, color){
+  const svg = document.getElementById("svgOverlay");
+  const ra = elA.getBoundingClientRect();
+  const rb = elB.getBoundingClientRect();
+  const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+  line.setAttribute("x1", ra.left+ra.width/2);
+  line.setAttribute("y1", ra.top+ra.height/2);
+  line.setAttribute("x2", rb.left+rb.width/2);
+  line.setAttribute("y2", rb.top+rb.height/2);
+  line.setAttribute("class","connection-line");
+  if(color) line.style.stroke = color;
+  svg.appendChild(line);
+}
+window.addEventListener("resize", clearLines);
+window.addEventListener("scroll", clearLines, true);
+
+/* =========================================================
+   MODE 1: SYSTEM MATCH
+========================================================= */
+function startMatchMode(){
+  const ch = DATA[state.currentChapter];
+  let cards = [];
+  ch.pairs.forEach((p,i)=>{
+    cards.push({uid:i+"a", text:p[0], pairId:i});
+    cards.push({uid:i+"b", text:p[1], pairId:i});
+  });
+  cards = shuffle(cards);
+  matchState = { cards, flipped:[], matchedCount:0, score:0, streak:0, busy:false };
+
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <button class="back-btn" onclick="goTo('modeSelect')">← Back to Modes</button>
+    <div class="game-header">
+      <h2 class="section-title" style="margin:0;">🧩 System Match — ${ch.title.split(" — ")[0]}</h2>
+      <div class="score-row">
+        <div class="pill">Score <span id="matchScore">0</span></div>
+        <div class="pill">🔥 Streak <span id="matchStreak">0</span></div>
+        <div class="pill">Pairs <span id="matchPairs">0</span>/${ch.pairs.length}</div>
+      </div>
+    </div>
+    <p class="section-sub">Flip two cards. If they represent a true biological connection, they'll link and glow. Otherwise, you'll see why they don't match.</p>
+    <div class="card-grid" id="matchGrid"></div>
+    <div class="feedback-box" id="matchFeedback">Tap a card to begin.</div>
+  `;
+  goTo("gameArea");
+  renderMatchGrid();
+}
+function renderMatchGrid(){
+  const grid = document.getElementById("matchGrid");
+  grid.innerHTML = "";
+  matchState.cards.forEach(c=>{
+    const div = document.createElement("div");
+    div.className = "flip-card";
+    div.id = "card-"+c.uid;
+    div.innerHTML = `
+      <div class="inner">
+        <div class="face back">🧬</div>
+        <div class="face front">${c.text}</div>
+      </div>
+    `;
+    div.onclick = ()=>flipCard(c.uid);
+    grid.appendChild(div);
+  });
+}
+function flipCard(uid){
+  if(matchState.busy) return;
+  const card = matchState.cards.find(c=>c.uid===uid);
+  const el = document.getElementById("card-"+uid);
+  if(!card || el.classList.contains("matched") || el.classList.contains("flipped")) return;
+  if(matchState.flipped.includes(uid)) return;
+
+  el.classList.add("flipped");
+  matchState.flipped.push(uid);
+
+  if(matchState.flipped.length===2){
+    matchState.busy = true;
+    setTimeout(()=>evaluateFlip(), 550);
+  }
+}
+function getPartner(ch, text){
+  for(const p of ch.pairs){
+    if(p[0]===text) return {partner:p[1], explain:p[2]};
+    if(p[1]===text) return {partner:p[0], explain:p[2]};
+  }
+  return {partner:null, explain:""};
+}
+function evaluateFlip(){
+  const ch = DATA[state.currentChapter];
+  const [uidA, uidB] = matchState.flipped;
+  const cardA = matchState.cards.find(c=>c.uid===uidA);
+  const cardB = matchState.cards.find(c=>c.uid===uidB);
+  const elA = document.getElementById("card-"+uidA);
+  const elB = document.getElementById("card-"+uidB);
+  const fb = document.getElementById("matchFeedback");
+
+  if(cardA.pairId === cardB.pairId){
+    elA.classList.add("matched");
+    elB.classList.add("matched");
+    matchState.matchedCount += 2;
+    matchState.streak += 1;
+    const bonus = matchState.streak*10;
+    matchState.score += 100 + bonus;
+    connectElements(elA, elB, ch.color);
+    const info = getPartner(ch, cardA.text);
+    fb.className = "feedback-box good";
+    fb.textContent = `✔ Correct! ${info.explain} (+${100+bonus} pts)`;
+  } else {
+    matchState.streak = 0;
+    matchState.score = Math.max(0, matchState.score - 10);
+    elA.classList.add("wrong"); elB.classList.add("wrong");
+    const infoA = getPartner(ch, cardA.text);
+    fb.className = "feedback-box bad";
+    fb.textContent = `✘ "${cardA.text}" does not directly connect with "${cardB.text}". Hint: "${cardA.text}" actually connects with "${infoA.partner}". (-10 pts)`;
+    setTimeout(()=>{
+      elA.classList.remove("flipped","wrong");
+      elB.classList.remove("flipped","wrong");
+    }, 1100);
+  }
+
+  document.getElementById("matchScore").textContent = matchState.score;
+  document.getElementById("matchStreak").textContent = matchState.streak;
+  document.getElementById("matchPairs").textContent = matchState.matchedCount/2;
+
+  setTimeout(()=>{
+    matchState.flipped = [];
+    matchState.busy = false;
+    if(matchState.matchedCount === matchState.cards.length){
+      finishMatchChapter();
+    }
+  }, matchState.busy ? 600 : 0);
+}
+function finishMatchChapter(){
+  const ch = DATA[state.currentChapter];
+  const xpGain = 50 + Math.floor(matchState.score/10);
+  const starGain = matchState.streak>=4 ? 3 : matchState.streak>=2 ? 2 : 1;
+  state.xp += xpGain;
+  state.stars += starGain;
+  let newlyBadged = false;
+  if(!state.badges.includes(ch.title)){
+    state.badges.push(ch.title);
+    newlyBadged = true;
+  }
+  const nextIdx = state.currentChapter+1;
+  let unlockedNext = false;
+  if(nextIdx < DATA.length && !state.unlocked[nextIdx]){
+    state.unlocked[nextIdx] = true;
+    unlockedNext = true;
+  }
+  saveProgress();
+  updateHUD();
+
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <div class="completion">
+      <div class="big-emoji">${ch.emoji}✅</div>
+      <h2>Chapter Complete!</h2>
+      <p style="color:var(--text-dim);">You reconstructed the ${ch.title.split(" — ")[1]} system diagram.</p>
+      <div class="stats">
+        <div class="stat"><div class="v">${matchState.score}</div><div class="l">Score</div></div>
+        <div class="stat"><div class="v">+${xpGain}</div><div class="l">XP Earned</div></div>
+        <div class="stat"><div class="v">+${starGain}</div><div class="l">Stars</div></div>
+      </div>
+      ${newlyBadged ? '<p style="color:var(--good);">🏅 Badge unlocked: '+ch.title+'</p>' : ""}
+      ${unlockedNext ? '<p style="color:var(--amber);">🔓 Next chapter unlocked!</p>' : ""}
+      <div class="actions">
+        <button class="btn secondary" onclick="startMatchMode()">↺ Replay</button>
+        <button class="btn secondary" onclick="renderModeSelect(); goTo('modeSelect')">Try Other Modes</button>
+        <button class="btn" onclick="renderChapterSelect(); goTo('chapterSelect')">Chapters →</button>
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================
+   MODE 2: BUILD THE SYSTEM
+========================================================= */
+function startBuildMode(){
+  const ch = DATA[state.currentChapter];
+  const pool = shuffle(ch.chain.slice());
+  buildState = { chain: ch.chain, pool, answer:[], submitted:false };
+
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <button class="back-btn" onclick="goTo('modeSelect')">← Back to Modes</button>
+    <h2 class="section-title">🔗 Build the System — ${ch.title.split(" — ")[0]}</h2>
+    <p class="section-sub">Click cards below in the correct order to rebuild the biological pathway.</p>
+    <div class="slots-row" id="buildSlots"></div>
+    <div class="pool-row" id="buildPool"></div>
+    <div class="game-header" style="margin-top:20px;">
+      <button class="btn" id="buildSubmit" onclick="submitBuild()" disabled>Submit Sequence</button>
+      <button class="btn secondary" onclick="startBuildMode()">↺ Reshuffle</button>
+    </div>
+    <div class="feedback-box" id="buildFeedback">Arrange all ${ch.chain.length} cards, then submit.</div>
+  `;
+  goTo("gameArea");
+  renderBuild();
+}
+function renderBuild(){
+  const slotsRow = document.getElementById("buildSlots");
+  slotsRow.innerHTML = "";
+  buildState.chain.forEach((_,i)=>{
+    const filled = buildState.answer[i]!==undefined;
+    const div = document.createElement("div");
+    div.className = "slot" + (filled ? " filled":"");
+    div.innerHTML = (filled ? buildState.answer[i] : `Step ${i+1}`) + (i<buildState.chain.length-1 ? '<span class="arrow">➜</span>':"");
+    if(filled){
+      div.onclick = ()=>{ if(buildState.submitted) return; removeFromAnswer(i); };
+    }
+    slotsRow.appendChild(div);
+  });
+  const poolRow = document.getElementById("buildPool");
+  poolRow.innerHTML = "";
+  buildState.pool.forEach((text,idx)=>{
+    const used = buildState.answer.includes(text);
+    const div = document.createElement("div");
+    div.className = "pool-card" + (used ? " used":"");
+    div.textContent = text;
+    div.onclick = ()=>{ if(buildState.submitted || used) return; addToAnswer(text); };
+    poolRow.appendChild(div);
+  });
+  document.getElementById("buildSubmit").disabled = buildState.answer.length !== buildState.chain.length;
+}
+function addToAnswer(text){
+  if(buildState.answer.length >= buildState.chain.length) return;
+  buildState.answer.push(text);
+  renderBuild();
+}
+function removeFromAnswer(i){
+  buildState.answer.splice(i,1);
+  renderBuild();
+}
+function submitBuild(){
+  buildState.submitted = true;
+  const ch = DATA[state.currentChapter];
+  const correct = JSON.stringify(buildState.answer) === JSON.stringify(buildState.chain);
+  const fb = document.getElementById("buildFeedback");
+  if(correct){
+    const xpGain = 40;
+    state.xp += xpGain; state.stars += 2;
+    saveProgress(); updateHUD();
+    fb.className = "feedback-box good";
+    fb.textContent = `✔ Correct sequence! ${buildState.chain.join(" → ")} — this is exactly how the ${ch.title.split(" — ")[0]} pathway works. (+${xpGain} XP)`;
+  } else {
+    fb.className = "feedback-box bad";
+    fb.textContent = `✘ Not quite. The correct sequence is: ${buildState.chain.join(" → ")}. Review the chapter and try again!`;
+  }
+  document.getElementById("buildSubmit").disabled = true;
+}
+
+/* =========================================================
+   MODE 3: CASE DETECTIVE
+========================================================= */
+function collectFieldPool(field){
+  return DATA.map(ch=>ch.caseData[field]);
+}
+function startCaseMode(){
+  const ch = DATA[state.currentChapter];
+  const c = ch.caseData;
+  const fields = ["structure","system","connected","consequence"];
+  const labels = {structure:"1. Affected Structure", system:"2. Affected System", connected:"3. Connected System", consequence:"4. Consequence"};
+  caseState = { selections:{}, submitted:false, options:{} };
+  fields.forEach(f=>{
+    let opts = shuffle(collectFieldPool(f).filter((v,i,arr)=>arr.indexOf(v)===i));
+    if(!opts.includes(c[f])) opts.push(c[f]);
+    opts = shuffle(opts).slice(0,4);
+    if(!opts.includes(c[f])){ opts[0] = c[f]; opts = shuffle(opts); }
+    caseState.options[f] = opts;
+  });
+
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <button class="back-btn" onclick="goTo('modeSelect')">← Back to Modes</button>
+    <h2 class="section-title">🩺 Case Detective — ${ch.title.split(" — ")[0]}</h2>
+    <div class="case-text">🔍 <strong>Case File:</strong> ${c.text}</div>
+    <div id="caseFields"></div>
+    <div class="game-header">
+      <button class="btn" id="caseSubmit" onclick="submitCase()">Submit Diagnosis</button>
+      <button class="btn secondary" onclick="startCaseMode()">↺ New Case</button>
+    </div>
+    <div class="feedback-box" id="caseFeedback">Select one answer for each field, then submit.</div>
+  `;
+  const fieldsDiv = document.getElementById("caseFields");
+  fields.forEach(f=>{
+    const wrap = document.createElement("div");
+    wrap.className = "case-field";
+    wrap.innerHTML = `<h4>${labels[f]}</h4><div class="opt-row" id="opts-${f}"></div>`;
+    fieldsDiv.appendChild(wrap);
+    const optRow = wrap.querySelector(`#opts-${f}`);
+    caseState.options[f].forEach(opt=>{
+      const btn = document.createElement("button");
+      btn.className = "opt-btn";
+      btn.textContent = opt;
+      btn.onclick = ()=>{
+        if(caseState.submitted) return;
+        caseState.selections[f] = opt;
+        optRow.querySelectorAll(".opt-btn").forEach(b=>b.classList.remove("selected"));
+        btn.classList.add("selected");
+      };
+      optRow.appendChild(btn);
+    });
+  });
+  goTo("gameArea");
+}
+function submitCase(){
+  const ch = DATA[state.currentChapter];
+  const c = ch.caseData;
+  const fields = ["structure","system","connected","consequence"];
+  let correctCount = 0;
+  fields.forEach(f=>{
+    const optRow = document.getElementById(`opts-${f}`);
+    optRow.querySelectorAll(".opt-btn").forEach(btn=>{
+      btn.onclick = null;
+      if(btn.textContent === c[f]){
+        btn.classList.add("correct");
+        if(caseState.selections[f]===c[f]) correctCount++;
+      } else if(btn.textContent === caseState.selections[f]){
+        btn.classList.add("incorrect");
+      }
+    });
+  });
+  caseState.submitted = true;
+  const fb = document.getElementById("caseFeedback");
+  const xpGain = correctCount*15;
+  state.xp += xpGain;
+  if(correctCount===4) state.stars += 3;
+  saveProgress(); updateHUD();
+  fb.className = "feedback-box " + (correctCount===4 ? "good":"bad");
+  fb.textContent = `You got ${correctCount}/4 correct. ${c.consequence} (+${xpGain} XP)`;
+  document.getElementById("caseSubmit").disabled = true;
+}
+
+/* =========================================================
+   MODE 4: RAPID MATCH
+========================================================= */
+function startRapidMode(){
+  const ch = DATA[state.currentChapter];
+  rapidState = { chapter:ch, timeLeft:60, score:0, combo:0, correct:0, total:0, timer:null, current:null, ended:false };
+
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <button class="back-btn" onclick="goTo('modeSelect')">← Back to Modes</button>
+    <h2 class="section-title">⚡ Rapid Match — ${ch.title.split(" — ")[0]}</h2>
+    <p class="section-sub">Decide fast: are these two concepts really connected?</p>
+    <div class="rapid-top">
+      <div class="rapid-stat"><div class="num" id="rapidTime">60</div><div class="lbl">Seconds</div></div>
+      <div class="rapid-stat"><div class="num" id="rapidScore">0</div><div class="lbl">Score</div></div>
+      <div class="rapid-stat"><div class="num" id="rapidCombo">0</div><div class="lbl">Combo</div></div>
+      <div class="rapid-stat"><div class="num" id="rapidAcc">0%</div><div class="lbl">Accuracy</div></div>
+      <div class="rapid-stat"><div class="num" id="rapidBest">${state.bestRapid}</div><div class="lbl">Best</div></div>
+    </div>
+    <div class="rapid-card-pair" id="rapidPair"></div>
+    <div class="rapid-btns">
+      <button class="btn" style="background:linear-gradient(135deg,#3ee08a,#26e0c9);" onclick="answerRapid(true)">✅ Connected</button>
+      <button class="btn danger" onclick="answerRapid(false)">❌ Not Connected</button>
+    </div>
+    <div class="feedback-box" id="rapidFeedback">Go!</div>
+  `;
+  goTo("gameArea");
+  nextRapidQuestion();
+  rapidState.timer = setInterval(()=>{
+    rapidState.timeLeft--;
+    document.getElementById("rapidTime").textContent = rapidState.timeLeft;
+    if(rapidState.timeLeft<=0) endRapid();
+  }, 1000);
+}
+function generateRapidQuestion(ch){
+  const wantTrue = Math.random() < 0.5;
+  if(wantTrue){
+    const p = ch.pairs[Math.floor(Math.random()*ch.pairs.length)];
+    return { a:p[0], b:p[1], answer:true };
+  } else {
+    let a,b,tries=0;
+    do{
+      a = ch.cards[Math.floor(Math.random()*ch.cards.length)];
+      b = ch.cards[Math.floor(Math.random()*ch.cards.length)];
+      tries++;
+    } while((a===b || ch.pairs.some(p=>(p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a))) && tries<40);
+    return { a, b, answer:false };
+  }
+}
+function nextRapidQuestion(){
+  if(rapidState.ended) return;
+  const q = generateRapidQuestion(rapidState.chapter);
+  rapidState.current = q;
+  document.getElementById("rapidPair").innerHTML = `
+    <div class="rapid-node">${q.a}</div>
+    <div class="rapid-link">🔗</div>
+    <div class="rapid-node">${q.b}</div>
+  `;
+}
+function answerRapid(userSaysConnected){
+  if(rapidState.ended || !rapidState.current) return;
+  const q = rapidState.current;
+  const correct = (userSaysConnected === q.answer);
+  rapidState.total++;
+  const fb = document.getElementById("rapidFeedback");
+  if(correct){
+    rapidState.correct++;
+    rapidState.combo++;
+    const gained = 50 + rapidState.combo*5;
+    rapidState.score += gained;
+    fb.className = "feedback-box good";
+    fb.textContent = `✔ Correct! +${gained} pts`;
+  } else {
+    rapidState.combo = 0;
+    rapidState.score = Math.max(0, rapidState.score - 10);
+    fb.className = "feedback-box bad";
+    fb.textContent = q.answer ? `✘ Actually, these ARE connected.` : `✘ These are not directly connected.`;
+  }
+  document.getElementById("rapidScore").textContent = rapidState.score;
+  document.getElementById("rapidCombo").textContent = rapidState.combo;
+  document.getElementById("rapidAcc").textContent = Math.round((rapidState.correct/rapidState.total)*100)+"%";
+  if(!rapidState.ended) nextRapidQuestion();
+}
+function endRapid(){
+  if(rapidState.ended) return;
+  rapidState.ended = true;
+  clearInterval(rapidState.timer);
+  const isBest = rapidState.score > state.bestRapid;
+  if(isBest){ state.bestRapid = rapidState.score; }
+  const xpGain = Math.floor(rapidState.score/10);
+  state.xp += xpGain;
+  saveProgress(); updateHUD();
+
+  const acc = rapidState.total ? Math.round((rapidState.correct/rapidState.total)*100) : 0;
+  const area = document.getElementById("gameArea");
+  area.innerHTML = `
+    <div class="completion">
+      <div class="big-emoji">⚡</div>
+      <h2>Time's Up!</h2>
+      <div class="stats">
+        <div class="stat"><div class="v">${rapidState.score}</div><div class="l">Score</div></div>
+        <div class="stat"><div class="v">${acc}%</div><div class="l">Accuracy</div></div>
+        <div class="stat"><div class="v">${rapidState.correct}/${rapidState.total}</div><div class="l">Correct</div></div>
+        <div class="stat"><div class="v">+${xpGain}</div><div class="l">XP</div></div>
+      </div>
+      ${isBest ? '<p style="color:var(--amber);">🏆 New Best Score!</p>' : `<p style="color:var(--text-dim);">Best: ${state.bestRapid}</p>`}
+      <div class="actions">
+        <button class="btn secondary" onclick="startRapidMode()">↺ Play Again</button>
+        <button class="btn" onclick="renderModeSelect(); goTo('modeSelect')">Modes →</button>
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================
+   BODY ATLAS
+========================================================= */
+let atlasSelected = "Plant";
+function renderAtlas(){
+  const nav = document.getElementById("atlasNav");
+  nav.innerHTML = "";
+  ATLAS_SYSTEMS.forEach(sys=>{
+    const btn = document.createElement("button");
+    btn.className = "atlas-btn" + (sys===atlasSelected ? " active":"");
+    btn.textContent = sys;
+    btn.onclick = ()=>{ atlasSelected = sys; renderAtlas(); };
+    nav.appendChild(btn);
+  });
+  const grid = document.getElementById("atlasGrid");
+  grid.innerHTML = "";
+  ATLAS.filter(e=>e.system===atlasSelected).forEach(e=>{
+    const card = document.createElement("div");
+    card.className = "atlas-card";
+    card.innerHTML = `
+      <h4>${e.structure}</h4>
+      <div class="row"><b>Main Function</b>${e.func}</div>
+      <div class="row"><b>System</b>${e.system}</div>
+      <div class="row"><b>Connected Structures</b>${e.connected}</div>
+      <div class="row"><b>If Disrupted</b>${e.disruption}</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* =========================================================
+   BADGES MODAL
+========================================================= */
+function openBadges(){
+  const list = document.getElementById("badgeList");
+  if(state.badges.length===0){
+    list.innerHTML = `<p style="color:var(--text-dim);">No badges yet — complete a chapter's System Match to earn one!</p>`;
+  } else {
+    list.innerHTML = state.badges.map(b=>{
+      const ch = DATA.find(c=>c.title===b);
+      return `<div class="badge-item">${ch?ch.emoji:"🏅"} <span>${b}</span></div>`;
+    }).join("");
+  }
+  document.getElementById("badgeModal").classList.add("show");
+}
+function closeBadges(){ document.getElementById("badgeModal").classList.remove("show"); }
+
+/* =========================================================
+   RESET
+========================================================= */
+function confirmReset(){
+  if(confirm("Start a new game? This will reset your XP, stars, badges, and chapter progress.")){
+    state = { xp:0, stars:0, badges:[], unlocked:[true,false,false,false,false], bestRapid:0, currentChapter:0 };
+    saveProgress();
+    updateHUD();
+    renderChapterSelect();
+    goTo("chapterSelect");
+    switchTab("play");
+  }
+}
+
+/* =========================================================
+   INIT
+========================================================= */
+function init(){
+  loadProgress();
+  updateHUD();
+  renderChapterSelect();
+  document.getElementById("badgeModal").addEventListener("click", e=>{
+    if(e.target.id==="badgeModal") closeBadges();
+  });
+}
+window.addEventListener("load", init);
+</script>
+</body>
+</html>
